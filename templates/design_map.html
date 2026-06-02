@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Дизайн мережі — 5G Optimizer{% endblock %}
+
+{% block extra_css %}
+<style>
+    #preview-map { height: 300px; border-radius: 6px; }
+    #success-alert { display: none; }
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Progressive Disclosure Level 4: форма з мінімумом полів -->
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card animate__animated animate__fadeIn">
+            <div class="card-header">
+                <i class="fas fa-drafting-compass mr-2 text-warning"></i>
+                <strong>Додати базову станцію</strong>
+            </div>
+            <div class="card-body">
+                <!-- Success alert (hidden by default) -->
+                <div id="success-alert" class="alert alert-success animate__animated animate__fadeIn">
+                    <i class="fas fa-check-circle mr-2"></i>
+                    <span id="success-msg"></span>
+                </div>
+
+                <form id="station-form">
+                    <div class="form-group">
+                        <label class="text-muted">Назва станції <span class="text-danger">*</span></label>
+                        <input type="text" id="f-name" class="form-control" placeholder="напр. BS-Kyiv-6"
+                               required style="background:#0d1117; border:1px solid #30363d; color:#c9d1d9;">
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group col-6">
+                            <label class="text-muted">Широта</label>
+                            <input type="number" id="f-lat" class="form-control" value="50.4501"
+                                   step="0.0001" style="background:#0d1117; border:1px solid #30363d; color:#c9d1d9;">
+                        </div>
+                        <div class="form-group col-6">
+                            <label class="text-muted">Довгота</label>
+                            <input type="number" id="f-lon" class="form-control" value="30.5234"
+                                   step="0.0001" style="background:#0d1117; border:1px solid #30363d; color:#c9d1d9;">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="text-muted">Потужність: <span id="power-val">0.5</span></label>
+                        <input type="range" id="f-power" class="form-control-range" min="0" max="1" step="0.1" value="0.5">
+                    </div>
+
+                    <!-- Progressive Disclosure: кнопка "Показати на карті" розкриває прев'ю -->
+                    <button type="button" class="btn btn-outline-secondary btn-sm mb-3" id="btn-preview">
+                        <i class="fas fa-eye mr-1"></i>Показати на карті
+                    </button>
+
+                    <div id="preview-section" style="display:none;" class="mb-3">
+                        <div id="preview-map"></div>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block">
+                        <i class="fas fa-plus mr-2"></i>Додати станцію
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="text-center mt-3">
+            <a href="/map" class="text-muted"><i class="fas fa-arrow-left mr-1"></i>Повернутись до карти</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let previewMap = null;
+let previewMarker = null;
+
+// Power slider
+document.getElementById('f-power').addEventListener('input', function() {
+    document.getElementById('power-val').textContent = parseFloat(this.value).toFixed(1);
+});
+
+// Show preview map (Progressive Disclosure)
+document.getElementById('btn-preview').addEventListener('click', function() {
+    const section = document.getElementById('preview-section');
+    section.style.display = 'block';
+
+    const lat = parseFloat(document.getElementById('f-lat').value);
+    const lon = parseFloat(document.getElementById('f-lon').value);
+
+    if (!previewMap) {
+        previewMap = L.map('preview-map').setView([lat, lon], 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(previewMap);
+        previewMarker = L.marker([lat, lon]).addTo(previewMap);
+    } else {
+        previewMap.setView([lat, lon], 12);
+        previewMarker.setLatLng([lat, lon]);
+    }
+});
+
+// Submit form
+document.getElementById('station-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const payload = {
+        name: document.getElementById('f-name').value,
+        lat: parseFloat(document.getElementById('f-lat').value),
+        lon: parseFloat(document.getElementById('f-lon').value),
+        power: parseFloat(document.getElementById('f-power').value)
+    };
+
+    fetch('/api/add_station', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+    })
+    .then(r => r.json())
+    .then(data => {
+        const alert = document.getElementById('success-alert');
+        document.getElementById('success-msg').textContent = data.message;
+        alert.style.display = 'block';
+        document.getElementById('f-name').value = '';
+        toastr.success(data.message);
+    })
+    .catch(() => toastr.error('Помилка додавання станції'));
+});
+</script>
+{% endblock %}

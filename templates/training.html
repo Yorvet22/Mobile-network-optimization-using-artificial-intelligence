@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Навчання RL — 5G Optimizer{% endblock %}
+
+{% block extra_css %}
+<style>
+    #log-box {
+        background: #0d1117; border: 1px solid #30363d; border-radius: 6px;
+        height: 260px; overflow-y: auto; font-family: monospace; font-size: 13px;
+        padding: 10px; color: #7ee787;
+    }
+    #chart-section { display: none; }  /* Progressive Disclosure: hidden until training starts */
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Progressive Disclosure Level 2: кнопка старту → лог → графік -->
+<div class="row">
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <i class="fas fa-brain mr-2 text-primary"></i>
+                <strong>Налаштування навчання</strong>
+            </div>
+            <div class="card-body">
+                <div class="form-group">
+                    <label class="text-muted">Кількість епізодів</label>
+                    <input type="number" id="episodes" class="form-control" value="50" min="1" max="200"
+                           style="background:#0d1117; border:1px solid #30363d; color:#c9d1d9;">
+                    <small class="text-muted">Рекомендовано: 50–200 епізодів</small>
+                </div>
+
+                <div class="mb-3">
+                    <div class="custom-control custom-switch">
+                        <input type="checkbox" class="custom-control-input" id="centralMode">
+                        <label class="custom-control-label text-muted" for="centralMode">
+                            Централізований режим (Multi-Agent)
+                        </label>
+                    </div>
+                </div>
+
+                <button id="btn-train" class="btn btn-primary btn-lg btn-block">
+                    <i class="fas fa-play mr-2"></i>Запустити навчання
+                </button>
+                <button id="btn-stop" class="btn btn-danger btn-block mt-2" style="display:none;">
+                    <i class="fas fa-stop mr-2"></i>Зупинити
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">
+                <i class="fas fa-terminal mr-2 text-success"></i>
+                <strong>Лог навчання</strong>
+                <span id="status-badge" class="badge badge-secondary ml-2">Очікування</span>
+            </div>
+            <div class="card-body p-2">
+                <div id="log-box">
+                    <span class="text-muted">// Натисніть "Запустити" для початку навчання...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Progressive Disclosure: графік з'являється після старту навчання -->
+<div id="chart-section" class="animate__animated animate__fadeInUp">
+    <div class="card">
+        <div class="card-header">
+            <i class="fas fa-chart-line mr-2 text-warning"></i>
+            <strong>Нагорода по епізодах</strong>
+        </div>
+        <div class="card-body">
+            <canvas id="reward-chart" height="80"></canvas>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const socket = io();
+let chart = null;
+let labels = [], rewards = [];
+
+// Init Chart
+function initChart() {
+    const ctx = document.getElementById('reward-chart').getContext('2d');
+    chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Total Reward',
+                data: rewards,
+                borderColor: '#58a6ff',
+                backgroundColor: 'rgba(88,166,255,0.1)',
+                borderWidth: 2,
+                pointRadius: 2,
+                tension: 0.3
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { labels: { color: '#c9d1d9' } } },
+            scales: {
+                x: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } },
+                y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+            }
+        }
+    });
+}
+
+// Socket: receive training log
+socket.on('new_log', function(data) {
+    const logBox = document.getElementById('log-box');
+    const line = document.createElement('div');
+    line.textContent = data.log;
+    logBox.appendChild(line);
+    logBox.scrollTop = logBox.scrollHeight;
+
+    const match = data.log.match(/Episode\s+(\d+).*Reward[:\s]+([\d.-]+)/i);
+    if (match && chart) {
+        labels.push('EP ' + match[1]);
+        rewards.push(parseFloat(match[2]));
+        chart.data.labels = labels;
+        chart.data.datasets[0].data = rewards;
+        chart.update('none');
+    }
+});
+
+// Start training
+document.getElementById('btn-train').addEventListener('click', function() {
+    const episodes = parseInt(document.getElementById('episodes').value) || 50;
+    const central = document.getElementById('centralMode').checked;
+    const url = central ? '/api/central_train' : '/api/train';
+
+    // Show chart (Progressive Disclosure)
+    const chartSection = document.getElementById('chart-section');
+    chartSection.style.display = 'block';
+    if (!chart) initChart();
+
+    // Clear log
+    document.getElementById('log-box').innerHTML = '';
+    labels = []; rewards = [];
+    chart.data.labels = [];
+    chart.data.datasets[0].data = [];
+    chart.update();
+
+    // Update UI
+    document.getElementById('btn-train').disabled = true;
+    document.getElementById('btn-stop').style.display = 'block';
+    document.getElementById('status-badge').className = 'badge badge-warning ml-2';
+    document.getElementById('status-badge').textContent = 'Навчання...';
+
+    fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ episodes })
+    })
+    .then(r => r.json())
+    .then(data => {
+        document.getElementById('btn-train').disabled = false;
+        document.getElementById('btn-stop').style.display = 'none';
+        document.getElementById('status-badge').className = 'badge badge-success ml-2';
+        document.getElementById('status-badge').textContent = 'Завершено';
+        toastr.success(Array.isArray(data) ? 'Навчання завершено!' : (data.message || 'Навчання завершено!'));
+    })
+    .catch(() => {
+        document.getElementById('btn-train').disabled = false;
+        document.getElementById('status-badge').className = 'badge badge-danger ml-2';
+        document.getElementById('status-badge').textContent = 'Помилка';
+        toastr.error('Помилка навчання');
+    });
+});
+</script>
+{% endblock %}

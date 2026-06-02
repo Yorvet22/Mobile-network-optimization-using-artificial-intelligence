@@ -1,0 +1,178 @@
+{% extends "base.html" %}
+{% block title %}Дашборд — 5G Optimizer{% endblock %}
+
+{% block extra_css %}
+<style>
+    .stat-card { border-left: 3px solid #1f6feb; }
+    #report-section { display: none; }  /* Progressive Disclosure */
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Progressive Disclosure Level 5: графік + розгортальний звіт -->
+<div class="row mb-4">
+    <div class="col">
+        <h4 class="text-white"><i class="fas fa-chart-bar mr-2 text-warning"></i>Аналітика навчання</h4>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-outline-secondary btn-sm" id="btn-show-report">
+            <i class="fas fa-file-alt mr-1"></i>Показати звіт
+        </button>
+        <button class="btn btn-primary btn-sm ml-2" onclick="loadData()">
+            <i class="fas fa-sync mr-1"></i>Оновити
+        </button>
+    </div>
+</div>
+
+<!-- KPI cards (show first — minimal) -->
+<div class="row mb-4" id="kpi-row">
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card p-3">
+            <small class="text-muted">Всього епізодів</small>
+            <h3 class="text-white" id="kpi-episodes">—</h3>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card p-3" style="border-color:#238636;">
+            <small class="text-muted">Середня нагорода</small>
+            <h3 class="text-success" id="kpi-avg">—</h3>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card p-3" style="border-color:#f78166;">
+            <small class="text-muted">Максимальна нагорода</small>
+            <h3 class="text-warning" id="kpi-max">—</h3>
+        </div>
+    </div>
+    <div class="col-md-3 mb-3">
+        <div class="card stat-card p-3" style="border-color:#58a6ff;">
+            <small class="text-muted">Останній епізод</small>
+            <h3 class="text-info" id="kpi-last">—</h3>
+        </div>
+    </div>
+</div>
+
+<!-- Chart -->
+<div class="card mb-4">
+    <div class="card-header">
+        <i class="fas fa-chart-line mr-2 text-primary"></i>
+        <strong>Нагорода по епізодах</strong>
+    </div>
+    <div class="card-body">
+        <canvas id="reward-chart" height="80"></canvas>
+        <div id="no-data" class="text-center text-muted py-4" style="display:none;">
+            <i class="fas fa-exclamation-circle mb-2" style="font-size:2rem;"></i>
+            <p>Немає даних. <a href="/training" class="text-primary">Запустіть навчання</a></p>
+        </div>
+    </div>
+</div>
+
+<!-- Progressive Disclosure: звіт розгортається по кнопці -->
+<div id="report-section" class="card animate__animated animate__fadeInUp">
+    <div class="card-header">
+        <i class="fas fa-file-alt mr-2 text-muted"></i>
+        <strong>Детальний звіт</strong>
+    </div>
+    <div class="card-body">
+        <div id="report-content" class="text-muted" style="font-family:monospace;">
+            Завантаження...
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let chart = null;
+
+function initChart(labels, data) {
+    const ctx = document.getElementById('reward-chart').getContext('2d');
+    if (chart) chart.destroy();
+    chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Total Reward',
+                data: data,
+                backgroundColor: data.map(v => v >= 0 ? 'rgba(35,134,54,0.7)' : 'rgba(248,81,73,0.7)'),
+                borderColor: data.map(v => v >= 0 ? '#2ea043' : '#f85149'),
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            plugins: { legend: { labels: { color: '#c9d1d9' } } },
+            scales: {
+                x: {
+                    ticks: { color: '#8b949e', maxTicksLimit: 20 },
+                    grid: { color: '#21262d' }
+                },
+                y: { ticks: { color: '#8b949e' }, grid: { color: '#21262d' } }
+            }
+        }
+    });
+}
+
+function loadData() {
+    // Load history for chart
+    fetch('/api/history')
+        .then(r => r.json())
+        .then(records => {
+            if (!records.length) {
+                document.getElementById('no-data').style.display = 'block';
+                document.getElementById('reward-chart').style.display = 'none';
+                return;
+            }
+            document.getElementById('no-data').style.display = 'none';
+            document.getElementById('reward-chart').style.display = 'block';
+
+            const labels = records.map(r => 'EP ' + r.episode);
+            const data = records.map(r => r.total_reward);
+            initChart(labels, data);
+
+            document.getElementById('kpi-last').textContent = data[data.length - 1].toFixed(3);
+        });
+
+    // Load report for KPI cards
+    fetch('/api/report')
+        .then(r => r.json())
+        .then(rep => {
+            document.getElementById('kpi-episodes').textContent = rep.total_episodes;
+            document.getElementById('kpi-avg').textContent = rep.average_reward.toFixed(3);
+            document.getElementById('kpi-max').textContent = '—';
+
+            const ts = new Date().toLocaleString('uk-UA');
+            document.getElementById('report-content').innerHTML = `
+<pre style="color:#c9d1d9; background:transparent; border:none;">
+╔══════════════════════════════════════════╗
+║      ЗВІТ: НАВЧАННЯ Q-LEARNING          ║
+╠══════════════════════════════════════════╣
+║ Дата формування : ${ts}
+║ Всього епізодів : ${rep.total_episodes}
+║ Середня нагорода: ${rep.average_reward.toFixed(4)}
+╠══════════════════════════════════════════╣
+║ АЛГОРИТМ: Deep Q-Network (DQN)          ║
+║ Стан: [traffic, power]                  ║
+║ Дії:  {0: знизити, 1: утримати, 2: підвищити}
+║ γ = 0.95 | ε: 1.0 → 0.01 | decay=0.995 ║
+╚══════════════════════════════════════════╝
+</pre>`;
+        });
+}
+
+// Progressive Disclosure: show report by button
+document.getElementById('btn-show-report').addEventListener('click', function() {
+    const section = document.getElementById('report-section');
+    if (section.style.display === 'none') {
+        section.style.display = 'block';
+        this.innerHTML = '<i class="fas fa-eye-slash mr-1"></i>Приховати звіт';
+    } else {
+        section.style.display = 'none';
+        this.innerHTML = '<i class="fas fa-file-alt mr-1"></i>Показати звіт';
+    }
+});
+
+loadData();
+</script>
+{% endblock %}

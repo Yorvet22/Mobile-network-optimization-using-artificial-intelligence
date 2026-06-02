@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Карта мережі — 5G Optimizer{% endblock %}
+
+{% block extra_css %}
+<style>
+    #map { height: 540px; border-radius: 8px; }
+    .station-popup h6 { color: #1f6feb; margin-bottom: 4px; }
+    .station-popup .badge { font-size: 11px; }
+    #optimize-panel { display: none; }  /* Progressive Disclosure */
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row mb-3">
+    <div class="col">
+        <h4 class="text-white"><i class="fas fa-map-marked-alt mr-2 text-success"></i>Карта базових станцій</h4>
+        <small class="text-muted">Зелений = оптимізовано, Червоний = не оптимізовано | Клік на маркер — деталі</small>
+    </div>
+    <div class="col-auto">
+        <button class="btn btn-success" id="btn-optimize">
+            <i class="fas fa-magic mr-1"></i>Оптимізувати мережу
+        </button>
+        <a href="/design_map" class="btn btn-outline-secondary ml-2">
+            <i class="fas fa-plus mr-1"></i>Додати станцію
+        </a>
+    </div>
+</div>
+
+<div class="card mb-4">
+    <div class="card-body p-2">
+        <div id="map"></div>
+    </div>
+</div>
+
+<!-- Progressive Disclosure: панель статистики з'являється після завантаження даних -->
+<div id="optimize-panel" class="card animate__animated animate__fadeIn">
+    <div class="card-header"><i class="fas fa-info-circle mr-2"></i>Статистика мережі</div>
+    <div class="card-body">
+        <div class="row text-center" id="stats-row"></div>
+    </div>
+</div>
+
+<!-- Modal: edit station -->
+<div class="modal fade" id="stationModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content" style="background:#161b22; border:1px solid #30363d;">
+            <div class="modal-header" style="border-color:#30363d;">
+                <h5 class="modal-title text-white" id="modal-title">Базова станція</h5>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="modal-id">
+                <div class="form-group">
+                    <label class="text-muted">Назва станції</label>
+                    <input type="text" id="modal-name" class="form-control"
+                           style="background:#0d1117; border:1px solid #30363d; color:#c9d1d9;">
+                </div>
+                <div class="form-group">
+                    <label class="text-muted">Потужність (0.0 – 1.0)</label>
+                    <input type="number" id="modal-power" class="form-control" step="0.1" min="0" max="1"
+                           style="background:#0d1117; border:1px solid #30363d; color:#c9d1d9;">
+                </div>
+            </div>
+            <div class="modal-footer" style="border-color:#30363d;">
+                <button class="btn btn-danger mr-auto" id="btn-delete-station">
+                    <i class="fas fa-trash mr-1"></i>Видалити
+                </button>
+                <button class="btn btn-primary" id="btn-save-station">Зберегти</button>
+                <button class="btn btn-secondary" data-dismiss="modal">Скасувати</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Initialize map centered on Ukraine
+const map = L.map('map').setView([49.0, 31.0], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap'
+}).addTo(map);
+
+const markers = L.markerClusterGroup();
+map.addLayer(markers);
+
+function getIcon(status) {
+    return L.divIcon({
+        className: '',
+        html: `<div style="
+            width:14px; height:14px; border-radius:50%;
+            background:${status === 'optimized' ? '#2ea043' : '#f85149'};
+            border:2px solid #fff; box-shadow:0 0 6px rgba(0,0,0,.5);">
+        </div>`,
+        iconSize: [14, 14], iconAnchor: [7, 7]
+    });
+}
+
+function loadStations() {
+    fetch('/api/basestations')
+        .then(r => r.json())
+        .then(stations => {
+            markers.clearLayers();
+            let opt = 0, total = stations.length;
+
+            stations.forEach(s => {
+                if (s.status === 'optimized') opt++;
+                const marker = L.marker([s.lat, s.lon], { icon: getIcon(s.status) });
+                marker.bindPopup(`
+                    <div class="station-popup">
+                        <h6>${s.name}</h6>
+                        <span class="badge badge-${s.status === 'optimized' ? 'success' : 'danger'}">${s.status}</span>
+                        <p class="mt-2 mb-1"><strong>Потужність:</strong> ${(s.power * 100).toFixed(0)}%</p>
+                        <p class="mb-1"><strong>Координати:</strong> ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}</p>
+                        <button class="btn btn-sm btn-primary mt-1" onclick="editStation(${s.id},'${s.name}',${s.power})">
+                            Редагувати
+                        </button>
+                    </div>
+                `);
+                markers.addLayer(marker);
+            });
+
+            // Show stats panel (Progressive Disclosure)
+            if (total > 0) {
+                document.getElementById('optimize-panel').style.display = 'block';
+                document.getElementById('stats-row').innerHTML = `
+                    <div class="col-4">
+                        <h3 class="text-white">${total}</h3>
+                        <small class="text-muted">Всього станцій</small>
+                    </div>
+                    <div class="col-4">
+                        <h3 class="text-success">${opt}</h3>
+                        <small class="text-muted">Оптимізовано</small>
+                    </div>
+                    <div class="col-4">
+                        <h3 class="text-danger">${total - opt}</h3>
+                        <small class="text-muted">Не оптимізовано</small>
+                    </div>
+                `;
+            }
+        });
+}
+
+function editStation(id, name, power) {
+    document.getElementById('modal-id').value = id;
+    document.getElementById('modal-title').textContent = name;
+    document.getElementById('modal-name').value = name;
+    document.getElementById('modal-power').value = power;
+    $('#stationModal').modal('show');
+}
+
+document.getElementById('btn-save-station').addEventListener('click', function() {
+    const id = document.getElementById('modal-id').value;
+    const name = document.getElementById('modal-name').value.trim();
+    const power = parseFloat(document.getElementById('modal-power').value);
+    fetch('/api/update_station', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, name, power })
+    })
+    .then(r => r.json())
+    .then(data => {
+        $('#stationModal').modal('hide');
+        toastr.success(data.message);
+        loadStations();
+    });
+});
+
+document.getElementById('btn-delete-station').addEventListener('click', function() {
+    const id = document.getElementById('modal-id').value;
+    const name = document.getElementById('modal-name').value;
+    if (!confirm(`Видалити станцію "${name}"? Цю дію неможливо скасувати.`)) return;
+    fetch(`/api/delete_station/${id}`, { method: 'DELETE' })
+        .then(r => r.json())
+        .then(data => {
+            $('#stationModal').modal('hide');
+            toastr.warning(data.message);
+            loadStations();
+        });
+});
+
+document.getElementById('btn-optimize').addEventListener('click', function() {
+    this.disabled = true;
+    this.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i>Оптимізація...';
+    fetch('/api/optimize_map', { method: 'POST' })
+        .then(r => r.json())
+        .then(data => {
+            toastr.success(data.message);
+            loadStations();
+            this.disabled = false;
+            this.innerHTML = '<i class="fas fa-magic mr-1"></i>Оптимізувати мережу';
+        });
+});
+
+// Right-click to add station
+map.on('contextmenu', function(e) {
+    const name = prompt('Назва нової станції:');
+    if (!name) return;
+    fetch('/api/add_station', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, lat: e.latlng.lat, lon: e.latlng.lng, power: 0.5 })
+    })
+    .then(r => r.json())
+    .then(data => { toastr.success(data.message); loadStations(); });
+});
+
+loadStations();
+</script>
+{% endblock %}

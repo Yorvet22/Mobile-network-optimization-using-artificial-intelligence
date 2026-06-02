@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block title %}5G Optimizer — Головна{% endblock %}
+
+{% block content %}
+<!-- Progressive Disclosure Level 1: мінімум — назва, опис, 3 кнопки -->
+<div class="row justify-content-center mt-5">
+    <div class="col-lg-8 text-center animate__animated animate__fadeInDown">
+        <div class="mb-4">
+            <i class="fas fa-broadcast-tower text-primary" style="font-size:4rem;"></i>
+        </div>
+        <h1 class="display-4 font-weight-bold text-white mb-3">
+            Оптимізація мобільних мереж<br>
+            <span style="color:#58a6ff;">за допомогою штучного інтелекту</span>
+        </h1>
+        <p class="lead text-muted mb-5">
+            Система оптимізації базових станцій 4G/LTE до рівня 5G<br>
+            з використанням Q-learning та багатоагентного підходу
+        </p>
+
+        <!-- 3 primary actions -->
+        <div class="row justify-content-center">
+            <div class="col-md-4 mb-3">
+                <a href="/training" class="btn btn-primary btn-lg btn-block animate__animated animate__fadeInLeft animate__delay-1s">
+                    <i class="fas fa-brain mr-2"></i>Навчання RL
+                    <br><small class="opacity-75">Запустити Q-learning</small>
+                </a>
+            </div>
+            <div class="col-md-4 mb-3">
+                <a href="/map" class="btn btn-success btn-lg btn-block animate__animated animate__fadeInUp animate__delay-1s">
+                    <i class="fas fa-map-marked-alt mr-2"></i>Карта мережі
+                    <br><small class="opacity-75">Переглянути станції</small>
+                </a>
+            </div>
+            <div class="col-md-4 mb-3">
+                <a href="/dashboard" class="btn btn-lg btn-block animate__animated animate__fadeInRight animate__delay-1s"
+                   style="background:#21262d; border:1px solid #30363d; color:#c9d1d9;">
+                    <i class="fas fa-chart-bar mr-2"></i>Дашборд
+                    <br><small class="opacity-75">Аналітика та звіти</small>
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Progressive Disclosure: деталі показуються нижче (scroll) -->
+<div class="row justify-content-center mt-5">
+    <div class="col-lg-10">
+        <div class="row">
+            <div class="col-md-3 mb-3">
+                <div class="card text-center p-3 animate__animated animate__fadeInUp animate__delay-2s">
+                    <i class="fas fa-robot text-primary mb-2" style="font-size:2rem;"></i>
+                    <h6 class="text-white">Q-learning</h6>
+                    <small class="text-muted">Reinforcement Learning для розподілу ресурсів</small>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-center p-3 animate__animated animate__fadeInUp animate__delay-2s">
+                    <i class="fas fa-network-wired text-success mb-2" style="font-size:2rem;"></i>
+                    <h6 class="text-white">Multi-Agent</h6>
+                    <small class="text-muted">N агентів + CentralController</small>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-center p-3 animate__animated animate__fadeInUp animate__delay-2s">
+                    <i class="fas fa-bolt text-warning mb-2" style="font-size:2rem;"></i>
+                    <h6 class="text-white">Real-time</h6>
+                    <small class="text-muted">WebSocket моніторинг навчання</small>
+                </div>
+            </div>
+            <div class="col-md-3 mb-3">
+                <div class="card text-center p-3 animate__animated animate__fadeInUp animate__delay-2s">
+                    <i class="fas fa-map text-info mb-2" style="font-size:2rem;"></i>
+                    <h6 class="text-white">Leaflet Maps</h6>
+                    <small class="text-muted">Інтерактивна карта базових станцій</small>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
